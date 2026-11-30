@@ -1,0 +1,13 @@
+{
+  "block_size": 8,
+  "batch_size": 32,
+  "lr": 0.01,
+  "max_steps": 3000,
+  "eval_interval": 300,
+  "eval_batches": 200,
+  "seed": 0,
+  "commit": "a96e281",
+  "device": "mps",
+  "vocab_size": 65,
+  "runtime_seconds": 8.85445
+}
