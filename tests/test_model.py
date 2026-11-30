@@ -28,9 +28,9 @@ def test_loss_scalar_with_targets():
     idx = torch.tensor([[1, 2, 3, 4],
                         [4, 5, 6, 7],
                         [8, 9, 10, 11]])
-    targets = torch.tensor([[[2, 3, 4, 5],
+    targets = torch.tensor([[2, 3, 4, 5],
                             [5, 6, 7, 8],
-                            [9, 10, 11, 12]]])
+                            [9, 10, 11, 12]])
 
     _, loss = model(idx, targets)
     assert loss.shape == ()
