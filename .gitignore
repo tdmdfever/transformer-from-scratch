@@ -4,3 +4,4 @@ data/
 papers/
 *.pt
 .DS_Store
+runs/

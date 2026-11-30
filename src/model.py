@@ -24,7 +24,7 @@ class BigramModel(nn.Module):
         return logits, loss
 
     def generate(self, idx, max_new_tokens, generator):
-        """Generate max_new_tokens for each sequence (row) in idx and appends them, one by one.
+        """Generate max_new_tokens for each sequence (row) in idx and append them, one by one.
 
         Generator should be created on same device as model and idx.
         Model left in eval mode -- call model.train() after generate if necessary.
