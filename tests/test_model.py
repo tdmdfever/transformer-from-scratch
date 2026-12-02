@@ -1,6 +1,8 @@
+import pytest
+
 import torch
 
-from src.model import BigramModel
+from src.model import BigramModel, Head
 
 
 def test_logits_shape():
@@ -60,3 +62,46 @@ def test_generate_keeps_prompt():
 
     out = model.generate(idx, 9, g)
     assert torch.equal(idx[:, 0], out[:, 0])
+
+
+def test_head_output_shape():
+    torch.manual_seed(0)
+    model = Head(16, 8, 8)
+    x = torch.randn(2, 8, 16)
+    assert model(x).shape == (2, 8, 8)
+
+
+def test_head_fewer_tokens():
+    torch.manual_seed(0)
+    model = Head(16, 8, 8)
+    x = torch.randn(2, 5, 16)
+    assert model(x).shape == (2, 5, 8)
+
+
+def test_head_masking_causality():
+    torch.manual_seed(0)
+    model = Head(16, 8, 8)
+    x = torch.randn(2, 5, 16)
+    x2 = x.clone()
+    x2[:, -1, :] = torch.randn(2, 16)
+
+    out = model(x)
+    out2 = model(x2)
+    assert torch.allclose(out[:, :-1], out2[:, :-1])
+    assert not torch.allclose(out[:, -1], out2[:, -1])
+
+
+def test_first_position():
+    torch.manual_seed(0)
+    model = Head(16, 8, 8)
+    x = torch.randn(2, 5, 16)
+    out = model(x)
+    assert torch.allclose(out[:, 0], model.value(x)[:, 0])
+
+
+@pytest.mark.skipif(not torch.backends.mps.is_available(), reason="neds MPS")
+def test_device():
+    torch.manual_seed(0)
+    model = Head(16, 8, 8).to("mps")
+    x = torch.randn(2, 8, 16).to("mps")
+    assert model(x).shape == (2, 8, 8)
