@@ -1,8 +1,7 @@
 import pytest
-
 import torch
 
-from src.model import BigramModel, Head
+from src.model import BigramModel, Head, MultiHeadAttention
 
 
 def test_logits_shape():
@@ -81,7 +80,7 @@ def test_head_fewer_tokens():
 def test_head_masking_causality():
     torch.manual_seed(0)
     model = Head(16, 8, 8)
-    x = torch.randn(2, 5, 16)
+    x = torch.randn(2, 8, 16)
     x2 = x.clone()
     x2[:, -1, :] = torch.randn(2, 16)
 
@@ -94,14 +93,48 @@ def test_head_masking_causality():
 def test_first_position():
     torch.manual_seed(0)
     model = Head(16, 8, 8)
-    x = torch.randn(2, 5, 16)
+    x = torch.randn(2, 8, 16)
     out = model(x)
     assert torch.allclose(out[:, 0], model.value(x)[:, 0])
 
 
-@pytest.mark.skipif(not torch.backends.mps.is_available(), reason="neds MPS")
+@pytest.mark.skipif(not torch.backends.mps.is_available(), reason="needs MPS")
 def test_device():
     torch.manual_seed(0)
     model = Head(16, 8, 8).to("mps")
     x = torch.randn(2, 8, 16).to("mps")
     assert model(x).shape == (2, 8, 8)
+
+
+def test_multihead_shape():
+    torch.manual_seed(0)
+    model = MultiHeadAttention(16, 4, 8)
+    x = torch.randn(2, 8, 16)
+    assert model(x).shape == (2, 8, 16)
+
+
+def test_multihead_masking_causality():
+    # `proj` acts on each position separately,
+    # so it can't move information between positions
+    torch.manual_seed(0)
+    model = MultiHeadAttention(16, 4, 8)
+    x = torch.randn(2, 8, 16)
+    x2 = x.clone()
+    x2[:, -1, :] = torch.randn(2, 16)
+
+    output = model(x)
+    output2 = model(x2)
+    assert torch.allclose(output[:, :-1], output2[:, :-1])
+    assert not torch.allclose(output[:, -1], output2[:, -1])
+
+
+def test_multihead_bad_split():
+    with pytest.raises(ValueError):
+        MultiHeadAttention(16, 3, 8)
+
+
+def test_multihead_param_ct():
+    torch.manual_seed(0)
+    model = MultiHeadAttention(16, 4, 8)
+    n_params = sum(p.numel() for p in model.parameters())
+    assert n_params == 1024

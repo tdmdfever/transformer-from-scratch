@@ -26,10 +26,11 @@ class BigramModel(nn.Module):
         return logits, loss
 
     def generate(self, idx, max_new_tokens, generator):
-        """Generate max_new_tokens for each sequence (row) in idx and append them, one by one.
+        """Generate and append characters for each sequence in idx.
 
+        Generates `max_new_tokens` tokens.
         Generator should be created on same device as model and idx.
-        Model left in eval mode -- call model.train() after generate if necessary.
+        Model left in eval mode -- call model.train() after generate.
         """
         self.eval()
         with torch.no_grad():
@@ -50,13 +51,15 @@ class Head(nn.Module):
         self.key = nn.Linear(n_embd, head_size, bias=False)
         self.query = nn.Linear(n_embd, head_size, bias=False)
         self.value = nn.Linear(n_embd, head_size, bias=False)
-        self.register_buffer("mask", torch.tril(torch.ones(block_size, block_size)))
+        self.register_buffer("mask",
+                             torch.tril(torch.ones(block_size, block_size)))
 
     def forward(self, x):
         """Return causal self-attention output for each position in x.
 
-        Each position attends to itself and earlier positions. Its output is a weighted sum of
-        their value vectors, with weights from scaled dot-product scores.
+        Each position attends to itself and earlier positions. Its
+        output is a weighted sum of their value vectors, with weights
+        from scaled dot-product scores.
         Input (B, T, n_embd), output (B, T, head_size), T <= block_size.
         """
         k = self.key(x)
@@ -68,3 +71,27 @@ class Head(nn.Module):
         masked = scores.masked_fill(self.mask[:T, :T] == 0, float("-inf"))
         weights = F.softmax(masked, dim=-1)
         return weights @ v
+
+
+class MultiHeadAttention(nn.Module):
+    """Several attention heads run in parallel."""
+    def __init__(self, n_embd, n_head, block_size):
+        super().__init__()
+        if n_embd % n_head != 0:
+            raise ValueError("n_embd must be divisible by n_head")
+        head_size = n_embd // n_head
+        self.heads = nn.ModuleList(
+            [Head(n_embd, head_size, block_size) for _ in range(n_head)]
+        )
+        self.proj = nn.Linear(n_embd, n_embd, bias=False)
+
+    def forward(self, x):
+        """Return context-enriched vectors for each position in x.
+
+        Each head runs on the input; outputs are concatenated
+        and passed through the output projection.
+        Input (B, T, n_embd), output (B, T, n_embd), T <= block_size.
+        """
+        outs = torch.cat([head(x) for head in self.heads], dim=-1)
+        output = self.proj(outs)
+        return output
