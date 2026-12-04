@@ -95,3 +95,43 @@ class MultiHeadAttention(nn.Module):
         outs = torch.cat([head(x) for head in self.heads], dim=-1)
         output = self.proj(outs)
         return output
+
+
+class FeedForward(nn.Module):
+    """A small MLP that runs on each token's vector separately."""
+    def __init__(self, n_embd):
+        super().__init__()
+        self.net = nn.Sequential(nn.Linear(n_embd, 4 * n_embd),
+                                 nn.ReLU(),
+                                 nn.Linear(4 * n_embd, n_embd))
+
+    def forward(self, x):
+        """Return vectors after processing collected context.
+
+        Each vector passes through a sequential widen-ReLU-shrink net,
+        using the same weights at each position.
+        Input (B, T, n_embd), output (B, T, n_embd)
+        """
+        return self.net(x)
+
+
+class Block(nn.Module):
+    """An attention layer followed by a feed-forward layer."""
+    def __init__(self, n_embd, n_head, block_size):
+        super().__init__()
+        self.attn = MultiHeadAttention(n_embd, n_head, block_size)
+        self.ffwd = FeedForward(n_embd)
+        self.ln1 = nn.LayerNorm(n_embd)
+        self.ln2 = nn.LayerNorm(n_embd)
+
+    def forward(self, x):
+        """Return vectors after attention and feed forward.
+
+        Each vector is normalized before a sublayer adds a correction
+        to keep inputs standard. Each sublayer reads a layer-normalized
+        copy of x and adds its output back to x (pre-norm residual)
+        Input (B, T, n_embd), output (B, T, n_embd), T <= block_size.
+        """
+        x = x + self.attn(self.ln1(x))
+        x = x + self.ffwd(self.ln2(x))
+        return x
