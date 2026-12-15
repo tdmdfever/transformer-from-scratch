@@ -6,17 +6,22 @@ from pathlib import Path
 import torch
 
 from src.data import load_text, build_vocab, encode, decode, split_ids, get_batch
-from src.model import BigramModel
+from src.model import GPT
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 RUN_DIR = ROOT_DIR / "runs"
-CONFIG = {"block_size": 8,
+CONFIG = {"model": "gpt",
+          "block_size": 64,
           "batch_size": 32,
-          "lr": 1e-2,
-          "max_steps": 3000,
-          "eval_interval": 300,
-          "eval_batches": 200,
-          "seed": 0}
+          "lr": 1e-3,
+          "max_steps": 200,
+          "eval_interval": 20000,
+          "eval_batches": 1000,
+          "seed": 0,
+          "n_embd": 64,
+          "n_head": 4,
+          "n_layer": 4,
+}
 
 
 def train(model, opt, splits, config, device, generator):
@@ -92,7 +97,11 @@ def main():
     ids_train, ids_val = split_ids(ids)
     splits = {"train": ids_train, "val": ids_val}
 
-    model = BigramModel(len(stoi)).to(device)
+    model = GPT(len(stoi),
+                CONFIG["n_embd"],
+                CONFIG["n_head"],
+                CONFIG["n_layer"],
+                CONFIG["block_size"]).to(device)
     opt = torch.optim.AdamW(model.parameters(), lr=CONFIG["lr"])
 
     history = train(model, opt, splits, CONFIG, device, g_train)
@@ -109,9 +118,11 @@ def main():
                   "commit": commit,
                   "device": device,
                   "vocab_size": vocab_size,
-                  "runtime_seconds": seconds}
+                  "runtime_seconds": seconds,
+                  "n_params": sum(p.numel() for p in model.parameters()),
+    }
 
-    folder_path = RUN_DIR / f"{stamp}_bigram"
+    folder_path = RUN_DIR / f"{stamp}_{CONFIG["model"]}"
     folder_path.mkdir(parents=True, exist_ok=True)
     with open(folder_path / "config.json", "w") as f:
         json.dump(config_out, f, indent=2)
