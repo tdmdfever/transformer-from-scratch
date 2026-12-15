@@ -1,0 +1,18 @@
+{
+  "model": "gpt",
+  "block_size": 64,
+  "batch_size": 32,
+  "lr": 0.001,
+  "max_steps": 20000,
+  "eval_interval": 1000,
+  "eval_batches": 200,
+  "seed": 0,
+  "n_embd": 64,
+  "n_head": 4,
+  "n_layer": 4,
+  "commit": "8449dcc",
+  "device": "mps",
+  "vocab_size": 65,
+  "runtime_seconds": 273.728931,
+  "n_params": 211521
+}
