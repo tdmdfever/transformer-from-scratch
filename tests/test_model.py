@@ -1,10 +1,11 @@
 import pytest
 import torch
 
-from src.model import BigramModel, Head, MultiHeadAttention, FeedForward, Block
+from src.model import (BigramModel, Head, MultiHeadAttention,
+                       FeedForward, Block, GPT)
 
 
-def test_logits_shape():
+def test_bigram_logits_shape():
     model = BigramModel(65)
     idx = torch.tensor([[1, 2, 3, 4],
                         [4, 5, 6, 7],
@@ -14,7 +15,7 @@ def test_logits_shape():
     assert logits.shape == (3, 4, 65)
 
 
-def test_loss_none_without_targets():
+def test_bigram_loss_none_without_targets():
     model = BigramModel(65)
     idx = torch.tensor([[1, 2, 3, 4],
                         [4, 5, 6, 7],
@@ -24,7 +25,7 @@ def test_loss_none_without_targets():
     assert loss is None
 
 
-def test_loss_scalar_with_targets():
+def test_bigram_loss_scalar_with_targets():
     model = BigramModel(65)
     idx = torch.tensor([[1, 2, 3, 4],
                         [4, 5, 6, 7],
@@ -37,7 +38,7 @@ def test_loss_scalar_with_targets():
     assert loss.shape == ()
 
 
-def test_generate_output_shape():
+def test_bigram_generate_output_shape():
     model = BigramModel(65)
     idx = torch.tensor([[0],
                         [0],
@@ -50,7 +51,7 @@ def test_generate_output_shape():
     assert out.shape == (4, 10)
 
 
-def test_generate_keeps_prompt():
+def test_bigram_generate_keeps_prompt():
     model = BigramModel(65)
     idx = torch.tensor([[0],
                         [1],
@@ -197,3 +198,76 @@ def test_block_device():
     model = Block(16, 4, 8).to("mps")
     x = torch.randn(2, 8, 16).to("mps")
     assert model(x).shape == (2, 8, 16)
+
+
+def test_gpt_shape():
+    torch.manual_seed(0)
+    model = GPT(65, 16, 4, 2, 8)
+    idx = torch.randint(0, 65, (2, 8))
+    logits, _ = model(idx)
+    assert logits.shape == (2, 8, 65)
+
+
+def test_gpt_loss_none_without_targets():
+    torch.manual_seed(0)
+    model = GPT(65, 16, 4, 2, 8)
+    idx = torch.randint(0, 65, (2, 8))
+    _, loss = model(idx)
+    assert loss is None
+
+
+def test_gpt_loss_scalar_with_targets():
+    torch.manual_seed(0)
+    model = GPT(65, 16, 4, 2, 8)
+    idx = torch.randint(0, 65, (2, 8))
+    targets = torch.randint(0, 65, (2, 8))
+    _, loss = model(idx, targets)
+    assert loss.shape == ()
+
+
+def test_gpt_bad_window_length():
+    torch.manual_seed(0)
+    model = GPT(65, 16, 4, 2, 8)
+    idx = torch.randint(0, 65, (2, 9))
+    with pytest.raises(ValueError):
+        model(idx)
+
+
+def test_gpt_masking_causality():
+    torch.manual_seed(0)
+    model = GPT(65, 16, 4, 2, 8)
+    idx = torch.randint(0, 65, (2, 8))
+    idx2 = idx.clone()
+    idx2[:, -1] = (idx[:, -1] + 1) % 65
+
+    output, _ = model(idx)
+    output2, _ = model(idx2)
+    assert torch.allclose(output[:, :-1], output2[:, :-1])
+
+
+def test_gpt_initial_loss():
+    torch.manual_seed(0)
+    model = GPT(65, 16, 4, 2, 8)
+    idx = torch.randint(0, 65, (32, 8))
+    targets = torch.randint(0, 65, (32, 8))
+    _, loss = model(idx, targets)
+    prediction = 4.35
+    assert abs(loss.item() - prediction) < 0.2
+
+
+def test_gpt_generate_shape():
+    torch.manual_seed(0)
+    model = GPT(65, 16, 4, 2, 8)
+    idx = torch.randint(0, 65, (1, 1))
+    g = torch.Generator()
+    g.manual_seed(9)
+    assert model.generate(idx, 20, g).shape == (1, 21)
+
+
+@pytest.mark.skipif(not torch.backends.mps.is_available(), reason="needs MPS")
+def test_gpt_device():
+    torch.manual_seed(0)
+    model = GPT(65, 16, 4, 2, 8).to("mps")
+    idx = torch.randint(0, 65, (2, 8)).to("mps")
+    logits, _ = model(idx)
+    assert logits.shape == (2, 8, 65)

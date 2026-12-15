@@ -135,3 +135,56 @@ class Block(nn.Module):
         x = x + self.attn(self.ln1(x))
         x = x + self.ffwd(self.ln2(x))
         return x
+
+
+class GPT(nn.Module):
+    """A generative pre-trained transformer model."""
+    def __init__(self, vocab_size, n_embd, n_head, n_layer, block_size):
+        super().__init__()
+        self.block_size = block_size
+        self.tok_emb = nn.Embedding(vocab_size, n_embd)
+        self.pos_emb = nn.Embedding(block_size, n_embd)
+        layers = [Block(n_embd, n_head, block_size) for _ in range(n_layer)]
+        self.blocks = nn.Sequential(*layers)
+        self.ln_f = nn.LayerNorm(n_embd)
+        self.lm_head = nn.Linear(n_embd, vocab_size)
+
+    def forward(self, idx, targets=None):
+        """Return vectors after embedding, block layers, and normalization.
+
+        Input (B, T), output (B, T, vocab_size), T <= block_size.
+        Raises `ValueError` if T > block_size.
+        """
+        B, T = idx.shape
+        if T > self.block_size:
+            raise ValueError("Window length cannot be larger than block_size.")
+        v = self.tok_emb(idx)
+        p = self.pos_emb(torch.arange(T, device=idx.device))
+        x = v + p
+        x = self.blocks(x)
+        logits = self.lm_head(self.ln_f(x))
+        V = logits.shape[-1]
+        loss = None
+
+        if targets is not None:
+            loss = F.cross_entropy(logits.view(B * T, V), targets.view(B * T))
+
+        return logits, loss
+
+    def generate(self, idx, max_new_tokens, generator):
+        """Generate and append characters for each sequence in idx.
+
+        Generates `max_new_tokens` tokens.
+        Generator should be created on same device as model and idx.
+        Model left in eval mode -- call model.train() after generate.
+        """
+        self.eval()
+        with torch.no_grad():
+            for _ in range(max_new_tokens):
+                logits, _ = self(idx[:, -self.block_size:])
+                last_pos = logits[:, -1, :]
+                P = F.softmax(last_pos, dim=1)
+                nxt = torch.multinomial(P, num_samples=1, generator=generator)
+                idx = torch.cat([idx, nxt], dim=1)
+
+        return idx
